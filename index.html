@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Career OS — الأخطبوط</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      padding: 14px 18px; border-bottom: 1px solid var(--border); background: #0b1120; }
+    .brand { font-weight: 700; font-size: 18px; }
+    .api-bar { display: flex; gap: 8px; flex: 1; max-width: 680px; }
+    input, textarea, select, button {
+      border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 8px 10px;
+    }
+    input { flex: 1; min-width: 220px; }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #06202a; border: none; }
+    button.ok { background: var(--ok); color: #052e16; border: none; }
+    nav { display: flex; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    nav button { background: transparent; }
+    nav button.active { background: var(--panel); border-color: var(--accent); color: var(--accent); }
+    main { padding: 18px; max-width: 1150px; margin: auto; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px; text-align: right; vertical-align: top; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #0b1120; padding: 10px; border-radius: 8px; font-size: 12px; }
+    .status { font-size: 12px; color: var(--muted); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">🐙 Career OS</div>
+    <div class="api-bar">
+      <input id="apiUrl" placeholder="رابط Apps Script Web App (/exec)" />
+      <button class="primary" onclick="saveApiAndLoad()">تحديث</button>
+      <button class="ok" onclick="runPass1()">تشغيل Pass 1</button>
+    </div>
+  </header>
+
+  <nav id="tabs">
+    <button class="active" data-tab="brain" onclick="switchTab('brain')">الدماغ</button>
+    <button data-tab="sources" onclick="switchTab('sources')">المصادر</button>
+    <button data-tab="radar" onclick="switchTab('radar')">الرادار</button>
+    <button data-tab="tickets" onclick="switchTab('tickets')">التيكتات</button>
+    <button data-tab="logs" onclick="switchTab('logs')">المراقبة</button>
+  </nav>
+
+  <main>
+    <div id="statusLine" class="status" style="margin-bottom:10px;">جاهز</div>
+
+    <section id="tab-brain">
+      <div id="synthesisList"></div>
+    </section>
+
+    <section id="tab-sources" class="hidden">
+      <div class="card">
+        <h3>إضافة مصدر جديد</h3>
+        <div class="row">
+          <select id="srcType">
+            <option value="cv">cv</option>
+            <option value="certificate">certificate</option>
+            <option value="case_study_text">case_study_text</option>
+            <option value="case_study_link">case_study_link</option>
+          </select>
+          <input id="srcLabel" placeholder="العنوان (مثال: CV Dec 2026)" />
+          <input id="srcDate" placeholder="التاريخ (مثال: 2026-12)" />
+          <select id="srcInCv">
+            <option value="true">موجود في CV (TRUE)</option>
+            <option value="false">غير موجود في CV (FALSE)</option>
+          </select>
+        </div>
+        <textarea id="srcContent" rows="5" style="width:100%;margin-bottom:8px;" placeholder="الصق نص الـ CV أو رابط الشهادة"></textarea>
+        <input id="srcNotes" style="width:100%;margin-bottom:8px;" placeholder="ملاحظات مختصرة" />
+        <button class="primary" onclick="addSource()">حفظ المصدر</button>
+      </div>
+      <div class="card">
+        <h3>المصادر المسجلة</h3>
+        <div id="sourcesTable"></div>
+      </div>
+    </section>
+
+    <section id="tab-radar" class="hidden">
+      <div class="card">
+        <h3>الوظائف المكتشفة</h3>
+        <div id="radarTable"></div>
+      </div>
+    </section>
+
+    <section id="tab-tickets" class="hidden">
+      <div class="card">
+        <h3>إضافة تيكت يدوي</h3>
+        <div class="row">
+          <input id="tktCompany" placeholder="اسم الشركة" />
+          <input id="tktRole" placeholder="المسمى الوظيفي" />
+          <input id="tktUrl" placeholder="رابط الوظيفة" />
+          <button class="primary" onclick="addTicket()">فتح تيكت</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>لوحة التيكتات</h3>
+        <div id="ticketsTable"></div>
+      </div>
+    </section>
+
+    <section id="tab-logs" class="hidden">
+      <div class="card">
+        <h3>سجل العمليات (System_Logs)</h3>
+        <div id="logsTable"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbwFp6Pts5cEsrH9wGgHxKvEk9CjfSPjF7l6jBLR6dCtOfZ3Gwxm6A8HLqCBjGqF9f4lYw/exec';
+    let state = { sources: [], synthesis: [], radar: [], tickets: [], logs: [] };
+
+    function getApi() {
+      return (document.getElementById('apiUrl').value || localStorage.getItem('career_os_api') || DEFAULT_API).trim();
+    }
+
+    function saveApiAndLoad() {
+      const url = getApi();
+      localStorage.setItem('career_os_api', url);
+      loadState();
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      document.querySelectorAll('main section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + name));
+    }
+
+    function setStatus(msg) {
+      document.getElementById('statusLine').textContent = msg;
+    }
+
+    async function loadState() {
+      const url = getApi();
+      setStatus('جاري التحميل من Google Sheets...');
+      try {
+        const res = await fetch(`${url}?action=state`);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'فشل التحميل');
+        state = data;
+        renderAll();
+        setStatus('تم التحديث بنجاح');
+      } catch (err) {
+        setStatus('تنبيه: ' + err.message + ' (لو في مشكلة CORS افتح عبر GitHub Pages أو راجع صلاحيات Web App)');
+      }
+    }
+
+    async function postAction(payload) {
+      const url = getApi();
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
+    async function runPass1() {
+      setStatus('جاري تشغيل Pass 1...');
+      const r = await postAction({ action: 'run_pass1' });
+      if (r.ok) { await loadState(); setStatus('تم تحديث Brain_Synthesis'); }
+      else setStatus('خطأ: ' + r.error);
+    }
+
+    async function addSource() {
+      const r = await postAction({
+        action: 'add_source',
+        source_type: document.getElementById('srcType').value,
+        label: document.getElementById('srcLabel').value,
+        version_date: document.getElementById('srcDate').value,
+        in_cv: document.getElementById('srcInCv').value === 'true',
+        content_or_url: document.getElementById('srcContent').value,
+        notes: document.getElementById('srcNotes').value
+      });
+      if (r.ok) { document.getElementById('srcContent').value = ''; await loadState(); }
+      else setStatus('خطأ: ' + r.error);
+    }
+
+    async function saveSynthesis(key, idx) {
+      const content = document.getElementById('syn_txt_' + idx).value;
+      const locked = document.getElementById('syn_lock_' + idx).checked;
+      const r = await postAction({ action: 'save_synthesis_row', section_key: key, content, locked_by_user: locked });
+      if (r.ok) { await loadState(); setStatus('تم حفظ ' + key); }
+      else setStatus('خطأ: ' + r.error);
+    }
+
+    async function addTicket() {
+      const r = await postAction({
+        action: 'add_ticket',
+        company: document.getElementById('tktCompany').value,
+        role: document.getElementById('tktRole').value,
+        url: document.getElementById('tktUrl').value
+      });
+      if (r.ok) { await loadState(); }
+      else setStatus('خطأ: ' + r.error);
+    }
+
+    async function updateTicketStatus(ticket_id, status) {
+      const r = await postAction({ action: 'update_ticket', ticket_id, status });
+      if (r.ok) { await loadState(); }
+    }
+
+    function renderAll() {
+      // Synthesis
+      const synBox = document.getElementById('synthesisList');
+      synBox.innerHTML = (state.synthesis || []).map((row, idx) => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong>${row.section_key}</strong>
+            <label><input type="checkbox" id="syn_lock_${idx}" ${String(row.locked_by_user).toUpperCase() === 'TRUE' ? 'checked' : ''} /> قفل التعديل (locked_by_user)</label>
+          </div>
+          <textarea id="syn_txt_${idx}" rows="5" style="width:100%;margin-bottom:8px;">${row.content || ''}</textarea>
+          <button class="primary" onclick="saveSynthesis('${row.section_key}', ${idx})">حفظ القسم</button>
+        </div>
+      `).join('');
+
+      // Sources
+      document.getElementById('sourcesTable').innerHTML = `<table>
+        <tr><th>النوع</th><th>العنوان</th><th>التاريخ</th><th>في CV</th><th>الملاحظات</th></tr>
+        ${(state.sources || []).map(s => `<tr><td>${s.source_type}</td><td>${s.label}</td><td>${s.version_date}</td><td>${s.in_cv}</td><td>${s.notes || ''}</td></tr>`).join('')}
+      </table>`;
+
+      // Radar
+      document.getElementById('radarTable').innerHTML = `<table>
+        <tr><th>الشركة</th><th>الدور</th><th>التطابق</th><th>القرار</th></tr>
+        ${(state.radar || []).map(j => `<tr><td>${j.company}</td><td>${j.role}</td><td>${j.match_score}</td><td>${j.decision}</td></tr>`).join('')}
+      </table>`;
+
+      // Tickets
+      const statuses = ['To Draft', 'Ready', 'Applied', 'Interview', 'Rejected', 'Offer'];
+      document.getElementById('ticketsTable').innerHTML = `<table>
+        <tr><th>الشركة</th><th>الدور</th><th>الحالة</th><th>الرابط</th></tr>
+        ${(state.tickets || []).map(t => `<tr>
+          <td>${t.company}</td><td>${t.role}</td>
+          <td><select onchange="updateTicketStatus('${t.ticket_id}', this.value)">
+            ${statuses.map(st => `<option value="${st}" ${t.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+          </select></td>
+          <td><a href="${t.url}" target="_blank" style="color:var(--accent)">فتح</a></td>
+        </tr>`).join('')}
+      </table>`;
+
+      // Logs
+      document.getElementById('logsTable').innerHTML = `<table>
+        <tr><th>الوقت</th><th>الموديول</th><th>الإجراء</th><th>الحالة</th><th>الرسالة</th></tr>
+        ${(state.logs || []).slice().reverse().map(l => `<tr><td>${l.timestamp}</td><td>${l.module}</td><td>${l.action}</td><td>${l.status}</td><td>${l.message}</td></tr>`).join('')}
+      </table>`;
+    }
+
+    document.getElementById('apiUrl').value = localStorage.getItem('career_os_api') || DEFAULT_API;
+    loadState();
+  </script>
+</body>
+</html>
