@@ -77,7 +77,13 @@
             <option value="false">غير موجود في CV (FALSE)</option>
           </select>
         </div>
-        <textarea id="srcContent" rows="5" style="width:100%;margin-bottom:8px;" placeholder="الصق نص الـ CV أو رابط الشهادة"></textarea>
+
+        <div class="row" style="align-items:center;">
+          <input type="file" id="srcHtmlFile" accept=".html,.htm" onchange="handleHtmlUpload(event)" />
+          <span id="htmlParseInfo" class="status">أو ارفع ملف .html محفوظ بـ Save As لتفريغ النص محلياً</span>
+        </div>
+
+        <textarea id="srcContent" rows="5" style="width:100%;margin-bottom:8px;" placeholder="الصق نص الـ CV أو رابط الشهادة أو ارفع ملف .html فوق"></textarea>
         <input id="srcNotes" style="width:100%;margin-bottom:8px;" placeholder="ملاحظات مختصرة" />
         <button class="primary" onclick="addSource()">حفظ المصدر</button>
       </div>
@@ -141,6 +147,34 @@
       document.getElementById('statusLine').textContent = msg;
     }
 
+    function handleHtmlUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const rawHtml = String(e.target.result || '');
+        const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+        doc.querySelectorAll('script, style, noscript, svg, nav, footer').forEach(el => el.remove());
+
+        const cleanText = (doc.body ? doc.body.innerText : doc.documentElement.textContent || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 12000);
+
+        document.getElementById('srcContent').value = cleanText;
+        if (!document.getElementById('srcLabel').value) {
+          document.getElementById('srcLabel').value = file.name.replace(/\.(html|htm)$/i, '');
+        }
+        document.getElementById('srcType').value = 'case_study_text';
+        document.getElementById('htmlParseInfo').textContent =
+          cleanText.length > 100
+            ? `تم تفريغ ${cleanText.length} حرف من ${file.name} (جاهز للحفظ)`
+            : `تحذير: النص المستخرج قصير (${cleanText.length} حرف) — تأكد إن الصفحة محفوظة كاملة`;
+      };
+      reader.readAsText(file);
+    }
+
     async function loadState() {
       const url = getApi();
       setStatus('جاري التحميل من Google Sheets...');
@@ -183,8 +217,13 @@
         content_or_url: document.getElementById('srcContent').value,
         notes: document.getElementById('srcNotes').value
       });
-      if (r.ok) { document.getElementById('srcContent').value = ''; await loadState(); }
-      else setStatus('خطأ: ' + r.error);
+      if (r.ok) {
+        document.getElementById('srcContent').value = '';
+        document.getElementById('srcHtmlFile').value = '';
+        document.getElementById('htmlParseInfo').textContent = 'أو ارفع ملف .html محفوظ بـ Save As لتفريغ النص محلياً';
+        await loadState();
+        setStatus('تم حفظ المصدر بنجاح');
+      } else setStatus('خطأ: ' + r.error);
     }
 
     async function saveSynthesis(key, idx) {
