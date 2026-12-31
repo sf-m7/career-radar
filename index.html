@@ -105,7 +105,23 @@
       </div>
 
       <div class="card">
-        <h3>الوظائف المكتشفة</h3>
+        <h3>فحص وإدخال وظيفة سريعة (تجربة القمع)</h3>
+        <div class="row">
+          <input id="jobCompany" placeholder="اسم الشركة" />
+          <input id="jobRole" placeholder="المسمى الوظيفي" />
+          <input id="jobUrl" placeholder="رابط الوظيفة" />
+          <input id="jobSalary" placeholder="المرتب (مثال: $1200/month أو 40000 EGP)" />
+        </div>
+        <input id="jobLocation" style="width:100%;margin-bottom:8px;" placeholder="المكان (مثال: Remote / Hybrid Cairo / Onsite US)" />
+        <textarea id="jobDesc" rows="4" style="width:100%;margin-bottom:8px;" placeholder="الصق وصف الوظيفة (JD) هنا..."></textarea>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="ok" onclick="ingestSingleJob()">فحص وتقييم الوظيفة</button>
+          <span id="radarIngestStatus" class="status"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>الوظائف المكتشفة (Radar_Jobs)</h3>
         <div id="radarTable"></div>
       </div>
     </section>
@@ -238,6 +254,47 @@
       }
     }
 
+    async function ingestSingleJob() {
+      const statusEl = document.getElementById('radarIngestStatus');
+      const job = {
+        company: document.getElementById('jobCompany').value.trim(),
+        role: document.getElementById('jobRole').value.trim(),
+        url: document.getElementById('jobUrl').value.trim(),
+        salary_text: document.getElementById('jobSalary').value.trim(),
+        location: document.getElementById('jobLocation').value.trim(),
+        description: document.getElementById('jobDesc').value.trim()
+      };
+
+      if (!job.role && !job.description) {
+        statusEl.textContent = 'اكتب المسمى الوظيفي أو وصف الوظيفة على الأقل';
+        return;
+      }
+
+      statusEl.textContent = 'جاري الفلترة والتقييم...';
+      setStatus('جاري تشغيل قمع الرادار...');
+      try {
+        const r = await postAction({ action: 'radar_ingest', jobs: [job] });
+        if (r.ok) {
+          document.getElementById('jobCompany').value = '';
+          document.getElementById('jobRole').value = '';
+          document.getElementById('jobUrl').value = '';
+          document.getElementById('jobSalary').value = '';
+          document.getElementById('jobLocation').value = '';
+          document.getElementById('jobDesc').value = '';
+          await loadState();
+          const res = (r.results && r.results[0]) || {};
+          statusEl.textContent = `النتيجة: ${res.decision || 'تم'}${res.match_score !== undefined ? ' (' + res.match_score + '%)' : ''}`;
+          setStatus('تم فحص الوظيفة وحفظها في Radar_Jobs');
+        } else {
+          statusEl.textContent = 'فشل';
+          setStatus('خطأ: ' + r.error);
+        }
+      } catch (err) {
+        statusEl.textContent = 'فشل الاتصال';
+        setStatus('خطأ: ' + err.message);
+      }
+    }
+
     async function addSource() {
       const r = await postAction({
         action: 'add_source',
@@ -318,8 +375,15 @@
 
       // Radar
       document.getElementById('radarTable').innerHTML = `<table>
-        <tr><th>الشركة</th><th>الدور</th><th>التطابق</th><th>القرار</th></tr>
-        ${(state.radar || []).map(j => `<tr><td>${j.company}</td><td>${j.role}</td><td>${j.match_score}</td><td>${j.decision}</td></tr>`).join('')}
+        <tr><th>الشركة</th><th>الدور</th><th>المرتب (تحويل)</th><th>التطابق</th><th>القرار</th><th>السبب</th></tr>
+        ${(state.radar || []).slice().reverse().map(j => `<tr>
+          <td>${j.company || ''}</td>
+          <td>${j.role || ''}</td>
+          <td>${j.salary_check || j.salary_text || ''}</td>
+          <td>${j.match_score ?? ''}</td>
+          <td>${j.decision || ''}</td>
+          <td>${j.reason || ''}</td>
+        </tr>`).join('')}
       </table>`;
 
       // Tickets
