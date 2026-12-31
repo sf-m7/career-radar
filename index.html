@@ -95,6 +95,16 @@
 
     <section id="tab-radar" class="hidden">
       <div class="card">
+        <h3>شروط ومرادفات الرادار (Groq)</h3>
+        <textarea id="radarRulesInput" rows="3" style="width:100%;margin-bottom:8px;" placeholder="مثال: مش عايز commission only ولا شفت ليلي ولا أونسايت بره مصر، وعايز مرادفات لـ B2B SaaS وGrowth وProduct Analyst"></textarea>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+          <button class="primary" onclick="updateRadarRules()">توليد وحفظ المرادفات</button>
+          <span id="radarRulesStatus" class="status"></span>
+        </div>
+        <pre id="radarRulesPreview">لا توجد قواعد مجمعة بعد</pre>
+      </div>
+
+      <div class="card">
         <h3>الوظائف المكتشفة</h3>
         <div id="radarTable"></div>
       </div>
@@ -207,6 +217,27 @@
       else setStatus('خطأ: ' + r.error);
     }
 
+    async function updateRadarRules() {
+      const rules_text = document.getElementById('radarRulesInput').value;
+      const statusEl = document.getElementById('radarRulesStatus');
+      statusEl.textContent = 'جاري المعالجة...';
+      setStatus('جاري توليد المرادفات عبر Groq...');
+      try {
+        const r = await postAction({ action: 'update_radar_rules', rules_text });
+        if (r.ok) {
+          await loadState();
+          statusEl.textContent = 'تم الحفظ وتحديث المرادفات';
+          setStatus('تم حفظ radar_rules بنجاح');
+        } else {
+          statusEl.textContent = 'فشل';
+          setStatus('خطأ: ' + r.error);
+        }
+      } catch (err) {
+        statusEl.textContent = 'فشل الاتصال';
+        setStatus('خطأ: ' + err.message);
+      }
+    }
+
     async function addSource() {
       const r = await postAction({
         action: 'add_source',
@@ -263,6 +294,21 @@
           <button class="primary" onclick="saveSynthesis('${row.section_key}', ${idx})">حفظ القسم</button>
         </div>
       `).join('');
+
+      // Radar Rules Preview
+      const rulesRow = (state.synthesis || []).find(s => s.section_key === 'radar_rules');
+      const rulesPreview = document.getElementById('radarRulesPreview');
+      if (rulesPreview) {
+        if (rulesRow && rulesRow.content) {
+          try {
+            rulesPreview.textContent = JSON.stringify(JSON.parse(rulesRow.content), null, 2);
+          } catch (e) {
+            rulesPreview.textContent = rulesRow.content;
+          }
+        } else {
+          rulesPreview.textContent = 'لا توجد قواعد مجمعة بعد';
+        }
+      }
 
       // Sources
       document.getElementById('sourcesTable').innerHTML = `<table>
