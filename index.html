@@ -110,7 +110,7 @@
 
       <div class="card">
         <h3>تشغيل الرادار (3 مراحل منفصلة)</h3>
-        <p class="status" style="margin-top:0;">1) الاستلام كـ <code>FETCH_PENDING</code> بدون AI → 2) سحب التفاصيل والتشخيص (<code>READY_TO_SCORE</code> أو <code>BLOCKED_FETCH</code>) → 3) تقييم الجاهز فقط.</p>
+        <p class="status" style="margin-top:0;">1) الاستلام كـ <code>FETCH_PENDING</code> بدون AI → 2) سحب التفاصيل والتشخيص (<code>READY_TO_SCORE</code> أو <code>BLOCKED_FETCH</code>) → 3) تقييم الجاهز فقط (وفتح تيكت تلقائي للـ <code>SHORTLIST</code>).</p>
 
         <div class="row">
           <input id="rssFeedUrl" placeholder="رابط RSS / Atom Feed (مثال: https://remoteok.com/remote-jobs.rss)" />
@@ -157,9 +157,22 @@
           <button class="primary" onclick="addTicket()">فتح تيكت</button>
         </div>
       </div>
+
       <div class="card">
         <h3>لوحة التيكتات</h3>
         <div id="ticketsTable"></div>
+      </div>
+
+      <div id="ticketEditorCard" class="card hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+          <h3 id="editorTitle" style="margin:0;">حزمة التقديم (CV & Pitch)</h3>
+          <button class="warn" onclick="closeTicketEditor()">إغلاق</button>
+        </div>
+        <textarea id="editorDraft" rows="16" style="width:100%;margin-bottom:10px;" placeholder="محتوى الحزمة (Value Proposition + Tailored CV + Cover Note)..."></textarea>
+        <div class="actions">
+          <button class="ok" onclick="saveTicketDraft()">حفظ التعديلات في التيكت</button>
+          <span id="editorStatus" class="status"></span>
+        </div>
       </div>
     </section>
 
@@ -174,6 +187,7 @@
   <script>
     const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbwFp6Pts5cEsrH9wGgHxKvEk9CjfSPjF7l6jBLR6dCtOfZ3Gwxm6A8HLqCBjGqF9f4lYw/exec';
     let state = { sources: [], synthesis: [], radar: [], tickets: [], logs: [] };
+    let activeTicketId = null;
 
     function getApi() {
       return (document.getElementById('apiUrl').value || localStorage.getItem('career_os_api') || DEFAULT_API).trim();
@@ -343,7 +357,7 @@
         if (r.ok) {
           await loadState();
           const res = r.result || {};
-          statusEl.textContent = `تم تقييم ${res.scored || 0} وظيفة READY_TO_SCORE`;
+          statusEl.textContent = `تم تقييم ${res.scored || 0} وظيفة READY_TO_SCORE (وتحديث التيكتات)`;
           setStatus('انتهى تقييم الرادار');
         } else {
           statusEl.textContent = 'فشل التقييم: ' + r.error;
@@ -426,6 +440,41 @@
       if (r.ok) { await loadState(); }
     }
 
+    function openTicketEditor(ticketId) {
+      const t = (state.tickets || []).find(x => String(x.ticket_id) === String(ticketId));
+      if (!t) return;
+      activeTicketId = t.ticket_id;
+      document.getElementById('editorTitle').textContent = `حزمة التقديم — ${t.company || ''} (${t.role || ''})`;
+      document.getElementById('editorDraft').value = t.draft_pitch || '';
+      document.getElementById('editorStatus').textContent = '';
+      document.getElementById('ticketEditorCard').classList.remove('hidden');
+      document.getElementById('ticketEditorCard').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function closeTicketEditor() {
+      activeTicketId = null;
+      document.getElementById('ticketEditorCard').classList.add('hidden');
+    }
+
+    async function saveTicketDraft() {
+      if (!activeTicketId) return;
+      const draft_pitch = document.getElementById('editorDraft').value;
+      const statusEl = document.getElementById('editorStatus');
+      statusEl.textContent = 'جاري الحفظ...';
+      try {
+        const r = await postAction({ action: 'update_ticket', ticket_id: activeTicketId, draft_pitch });
+        if (r.ok) {
+          await loadState();
+          statusEl.textContent = 'تم حفظ الحزمة بنجاح في الشيت';
+          setStatus('تم حفظ تعديلات التيكت');
+        } else {
+          statusEl.textContent = 'فشل الحفظ: ' + r.error;
+        }
+      } catch (err) {
+        statusEl.textContent = 'خطأ اتصال: ' + err.message;
+      }
+    }
+
     function renderAll() {
       // Synthesis
       const synBox = document.getElementById('synthesisList');
@@ -477,13 +526,16 @@
       // Tickets
       const statuses = ['To Draft', 'Ready', 'Applied', 'Interview', 'Rejected', 'Offer'];
       document.getElementById('ticketsTable').innerHTML = `<table>
-        <tr><th>الشركة</th><th>الدور</th><th>الحالة</th><th>الرابط</th></tr>
-        ${(state.tickets || []).map(t => `<tr>
-          <td>${t.company}</td><td>${t.role}</td>
+        <tr><th>الشركة</th><th>الدور</th><th>التطابق</th><th>الحالة</th><th>الرابط</th><th>الحزمة</th></tr>
+        ${(state.tickets || []).slice().reverse().map(t => `<tr>
+          <td>${t.company || ''}</td>
+          <td>${t.role || ''}</td>
+          <td>${t.match_score ?? ''}</td>
           <td><select onchange="updateTicketStatus('${t.ticket_id}', this.value)">
             ${statuses.map(st => `<option value="${st}" ${t.status === st ? 'selected' : ''}>${st}</option>`).join('')}
           </select></td>
-          <td><a href="${t.url}" target="_blank" style="color:var(--accent)">فتح</a></td>
+          <td>${t.url ? `<a href="${t.url}" target="_blank" style="color:var(--accent)">فتح</a>` : ''}</td>
+          <td><button class="primary" onclick="openTicketEditor('${t.ticket_id}')">عرض وتعديل الحزمة</button></td>
         </tr>`).join('')}
       </table>`;
 
