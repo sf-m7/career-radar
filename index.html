@@ -22,15 +22,19 @@
     button { cursor: pointer; font-weight: 600; }
     button.primary { background: var(--accent); color: #06202a; border: none; }
     button.ok { background: var(--ok); color: #052e16; border: none; }
+    button.warn { background: var(--warn); color: #451a03; border: none; }
     nav { display: flex; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--border); overflow-x: auto; }
     nav button { background: transparent; }
     nav button.active { background: var(--panel); border-color: var(--accent); color: var(--accent); }
     main { padding: 18px; max-width: 1150px; margin: auto; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { border-bottom: 1px solid var(--border); padding: 8px; text-align: right; vertical-align: top; }
     pre { white-space: pre-wrap; word-break: break-word; background: #0b1120; padding: 10px; border-radius: 8px; font-size: 12px; }
+    details { border: 1px dashed var(--border); border-radius: 8px; padding: 10px; margin-top: 10px; background: #0f172a66; }
+    summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 13px; }
     .status { font-size: 12px; color: var(--muted); }
     .hidden { display: none; }
   </style>
@@ -97,7 +101,7 @@
       <div class="card">
         <h3>شروط ومرادفات الرادار (Groq)</h3>
         <textarea id="radarRulesInput" rows="3" style="width:100%;margin-bottom:8px;" placeholder="مثال: مش عايز commission only ولا شفت ليلي ولا أونسايت بره مصر، وعايز مرادفات لـ B2B SaaS وGrowth وProduct Analyst"></textarea>
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+        <div class="actions">
           <button class="primary" onclick="updateRadarRules()">توليد وحفظ المرادفات</button>
           <span id="radarRulesStatus" class="status"></span>
         </div>
@@ -105,19 +109,36 @@
       </div>
 
       <div class="card">
-        <h3>فحص وإدخال وظيفة سريعة (تجربة القمع)</h3>
+        <h3>تشغيل الرادار (3 مراحل منفصلة)</h3>
+        <p class="status" style="margin-top:0;">1) الاستلام كـ <code>FETCH_PENDING</code> بدون AI → 2) سحب التفاصيل والتشخيص (<code>READY_TO_SCORE</code> أو <code>BLOCKED_FETCH</code>) → 3) تقييم الجاهز فقط.</p>
+
         <div class="row">
-          <input id="jobCompany" placeholder="اسم الشركة" />
-          <input id="jobRole" placeholder="المسمى الوظيفي" />
-          <input id="jobUrl" placeholder="رابط الوظيفة" />
-          <input id="jobSalary" placeholder="المرتب (مثال: $1200/month أو 40000 EGP)" />
+          <input id="rssFeedUrl" placeholder="رابط RSS / Atom Feed (مثال: https://remoteok.com/remote-jobs.rss)" />
+          <button class="primary" onclick="fetchRssFeed()">1أ) استيراد من RSS</button>
         </div>
-        <input id="jobLocation" style="width:100%;margin-bottom:8px;" placeholder="المكان (مثال: Remote / Hybrid Cairo / Onsite US)" />
-        <textarea id="jobDesc" rows="4" style="width:100%;margin-bottom:8px;" placeholder="الصق وصف الوظيفة (JD) هنا..."></textarea>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button class="ok" onclick="ingestSingleJob()">فحص وتقييم الوظيفة</button>
-          <span id="radarIngestStatus" class="status"></span>
+
+        <textarea id="queueUrlsInput" rows="2" style="width:100%;margin-bottom:8px;" placeholder="أو الصق رابط وظيفة أو عدة روابط (كل رابط في سطر)..."></textarea>
+
+        <div class="actions">
+          <button class="primary" onclick="queueRadarUrls()">1ب) إضافة الروابط للطابور</button>
+          <button class="warn" onclick="pullRadarDetails()">2) سحب التفاصيل (بدون AI)</button>
+          <button class="ok" onclick="scorePendingRadar()">3) تقييم الجاهز فقط (Gemini)</button>
+          <span id="radarPipelineStatus" class="status"></span>
         </div>
+
+        <details>
+          <summary>اختبار بـ JD يدوي (Bypass Fetch) — للحالات المقفولة مثل Wellfound</summary>
+          <div style="margin-top:10px;">
+            <div class="row">
+              <input id="jobCompany" placeholder="اسم الشركة" />
+              <input id="jobRole" placeholder="المسمى الوظيفي" />
+              <input id="jobUrl" placeholder="رابط الوظيفة" />
+              <input id="jobSalary" placeholder="المرتب (مثال: $1200/month أو 40000 EGP)" />
+            </div>
+            <textarea id="jobDesc" rows="4" style="width:100%;margin-bottom:8px;" placeholder="الصق وصف الوظيفة (JD) هنا..."></textarea>
+            <button class="primary" onclick="queueBypassJob()">إضافة كـ READY_TO_SCORE (تخطي السحب)</button>
+          </div>
+        </details>
       </div>
 
       <div class="card">
@@ -254,44 +275,111 @@
       }
     }
 
-    async function ingestSingleJob() {
-      const statusEl = document.getElementById('radarIngestStatus');
+    async function fetchRssFeed() {
+      const feed_url = document.getElementById('rssFeedUrl').value.trim();
+      const statusEl = document.getElementById('radarPipelineStatus');
+      if (!feed_url) { statusEl.textContent = 'أدخل رابط RSS أولاً'; return; }
+      statusEl.textContent = 'جاري استيراد RSS...';
+      try {
+        const r = await postAction({ action: 'radar_fetch_rss', feed_url, limit: 20 });
+        if (r.ok) {
+          await loadState();
+          const res = r.result || {};
+          statusEl.textContent = `RSS: تم قراءة ${res.parsed || 0} | أُضيف ${res.queued || 0} | مكرر ${res.skipped_dup || 0}`;
+          setStatus('تم استيراد خلاصة RSS كـ FETCH_PENDING');
+        } else {
+          statusEl.textContent = 'فشل RSS: ' + r.error;
+        }
+      } catch (err) {
+        statusEl.textContent = 'خطأ اتصال: ' + err.message;
+      }
+    }
+
+    async function queueRadarUrls() {
+      const raw = document.getElementById('queueUrlsInput').value.trim();
+      const urls = raw.split(/\n+/).map(u => u.trim()).filter(Boolean);
+      const statusEl = document.getElementById('radarPipelineStatus');
+      if (!urls.length) { statusEl.textContent = 'الصق رابطاً واحداً على الأقل'; return; }
+      statusEl.textContent = 'جاري الإضافة للطابور...';
+      try {
+        const r = await postAction({ action: 'radar_queue_url', urls });
+        if (r.ok) {
+          document.getElementById('queueUrlsInput').value = '';
+          await loadState();
+          const res = r.result || {};
+          statusEl.textContent = `أُضيف ${res.queued || 0} للطابور (FETCH_PENDING) | مكرر ${res.skipped_dup || 0}`;
+          setStatus('تمت إضافة الروابط للطابور');
+        } else {
+          statusEl.textContent = 'فشل: ' + r.error;
+        }
+      } catch (err) {
+        statusEl.textContent = 'خطأ اتصال: ' + err.message;
+      }
+    }
+
+    async function pullRadarDetails() {
+      const statusEl = document.getElementById('radarPipelineStatus');
+      statusEl.textContent = 'جاري سحب تفاصيل الروابط...';
+      try {
+        const r = await postAction({ action: 'radar_pull_details', limit: 10 });
+        if (r.ok) {
+          await loadState();
+          const res = r.result || {};
+          statusEl.textContent = `سحب: عولج ${res.processed || 0} | جاهز ${res.ready || 0} | محظور ${res.blocked || 0}`;
+          setStatus('تم تحديث حالات السحب في Radar_Jobs');
+        } else {
+          statusEl.textContent = 'فشل السحب: ' + r.error;
+        }
+      } catch (err) {
+        statusEl.textContent = 'خطأ اتصال: ' + err.message;
+      }
+    }
+
+    async function scorePendingRadar() {
+      const statusEl = document.getElementById('radarPipelineStatus');
+      statusEl.textContent = 'جاري تقييم الصفوف الجاهزة بـ Gemini...';
+      try {
+        const r = await postAction({ action: 'radar_score_pending', limit: 10 });
+        if (r.ok) {
+          await loadState();
+          const res = r.result || {};
+          statusEl.textContent = `تم تقييم ${res.scored || 0} وظيفة READY_TO_SCORE`;
+          setStatus('انتهى تقييم الرادار');
+        } else {
+          statusEl.textContent = 'فشل التقييم: ' + r.error;
+        }
+      } catch (err) {
+        statusEl.textContent = 'خطأ اتصال: ' + err.message;
+      }
+    }
+
+    async function queueBypassJob() {
+      const statusEl = document.getElementById('radarPipelineStatus');
       const job = {
         company: document.getElementById('jobCompany').value.trim(),
         role: document.getElementById('jobRole').value.trim(),
         url: document.getElementById('jobUrl').value.trim(),
         salary_text: document.getElementById('jobSalary').value.trim(),
-        location: document.getElementById('jobLocation').value.trim(),
-        description: document.getElementById('jobDesc').value.trim()
+        description: document.getElementById('jobDesc').value.trim(),
+        bypass_fetch: true
       };
-
-      if (!job.role && !job.description) {
-        statusEl.textContent = 'اكتب المسمى الوظيفي أو وصف الوظيفة على الأقل';
-        return;
-      }
-
-      statusEl.textContent = 'جاري الفلترة والتقييم...';
-      setStatus('جاري تشغيل قمع الرادار...');
+      if (!job.description) { statusEl.textContent = 'الصق وصف الوظيفة (JD) في خانة الـ Bypass'; return; }
+      statusEl.textContent = 'جاري الإضافة كـ READY_TO_SCORE...';
       try {
-        const r = await postAction({ action: 'radar_ingest', jobs: [job] });
+        const r = await postAction({ action: 'radar_queue_url', jobs: [job] });
         if (r.ok) {
           document.getElementById('jobCompany').value = '';
           document.getElementById('jobRole').value = '';
           document.getElementById('jobUrl').value = '';
           document.getElementById('jobSalary').value = '';
-          document.getElementById('jobLocation').value = '';
           document.getElementById('jobDesc').value = '';
           await loadState();
-          const res = (r.results && r.results[0]) || {};
-          statusEl.textContent = `النتيجة: ${res.decision || 'تم'}${res.match_score !== undefined ? ' (' + res.match_score + '%)' : ''}`;
-          setStatus('تم فحص الوظيفة وحفظها في Radar_Jobs');
+          statusEl.textContent = 'أُضيفت كـ READY_TO_SCORE — اضغط زر (3) للتقييم';
         } else {
-          statusEl.textContent = 'فشل';
-          setStatus('خطأ: ' + r.error);
+          statusEl.textContent = 'فشل: ' + r.error;
         }
       } catch (err) {
-        statusEl.textContent = 'فشل الاتصال';
-        setStatus('خطأ: ' + err.message);
+        statusEl.textContent = 'خطأ اتصال: ' + err.message;
       }
     }
 
@@ -375,14 +463,14 @@
 
       // Radar
       document.getElementById('radarTable').innerHTML = `<table>
-        <tr><th>الشركة</th><th>الدور</th><th>المرتب (تحويل)</th><th>التطابق</th><th>القرار</th><th>السبب</th></tr>
+        <tr><th>الشركة</th><th>الدور</th><th>المرتب (تحويل)</th><th>التطابق</th><th>القرار / الحالة</th><th>السبب / المقتطف</th></tr>
         ${(state.radar || []).slice().reverse().map(j => `<tr>
           <td>${j.company || ''}</td>
-          <td>${j.role || ''}</td>
+          <td>${j.role || ''}${j.url ? ` <a href="${j.url}" target="_blank" style="color:var(--accent);font-size:12px;">[رابط]</a>` : ''}</td>
           <td>${j.salary_check || j.salary_text || ''}</td>
           <td>${j.match_score ?? ''}</td>
           <td>${j.decision || ''}</td>
-          <td>${j.reason || ''}</td>
+          <td>${String(j.reason || '').slice(0, 180)}</td>
         </tr>`).join('')}
       </table>`;
 
