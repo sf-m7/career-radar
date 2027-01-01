@@ -133,7 +133,7 @@
               <input id="jobCompany" placeholder="اسم الشركة" />
               <input id="jobRole" placeholder="المسمى الوظيفي" />
               <input id="jobUrl" placeholder="رابط الوظيفة" />
-              <input id="jobSalary" placeholder="المرتب (مثال: $1200/month أو 40000 EGP)" />
+              <input id="jobLocation" placeholder="المكان (مثال: Remote / Hybrid)" />
             </div>
             <textarea id="jobDesc" rows="4" style="width:100%;margin-bottom:8px;" placeholder="الصق وصف الوظيفة (JD) هنا..."></textarea>
             <button class="primary" onclick="queueBypassJob()">إضافة كـ READY_TO_SCORE (تخطي السحب)</button>
@@ -359,7 +359,7 @@
         company: document.getElementById('jobCompany').value.trim(),
         role: document.getElementById('jobRole').value.trim(),
         url: document.getElementById('jobUrl').value.trim(),
-        salary_text: document.getElementById('jobSalary').value.trim(),
+        location_type: document.getElementById('jobLocation').value.trim(),
         description: document.getElementById('jobDesc').value.trim(),
         bypass_fetch: true
       };
@@ -371,7 +371,7 @@
           document.getElementById('jobCompany').value = '';
           document.getElementById('jobRole').value = '';
           document.getElementById('jobUrl').value = '';
-          document.getElementById('jobSalary').value = '';
+          document.getElementById('jobLocation').value = '';
           document.getElementById('jobDesc').value = '';
           await loadState();
           statusEl.textContent = 'أُضيفت كـ READY_TO_SCORE — اضغط زر (3) للتقييم';
@@ -461,16 +461,16 @@
         ${(state.sources || []).map(s => `<tr><td>${s.source_type}</td><td>${s.label}</td><td>${s.version_date}</td><td>${s.in_cv}</td><td>${s.notes || ''}</td></tr>`).join('')}
       </table>`;
 
-      // Radar
+      // Radar (متوافق مع الـ 12 عموداً الفعلية في Radar_Jobs)
       document.getElementById('radarTable').innerHTML = `<table>
-        <tr><th>الشركة</th><th>الدور</th><th>المرتب (تحويل)</th><th>التطابق</th><th>القرار / الحالة</th><th>السبب / المقتطف</th></tr>
+        <tr><th>الشركة</th><th>الدور</th><th>المكان</th><th>التطابق</th><th>القرار / الحالة</th><th>ملخص / ملاحظة</th></tr>
         ${(state.radar || []).slice().reverse().map(j => `<tr>
           <td>${j.company || ''}</td>
           <td>${j.role || ''}${j.url ? ` <a href="${j.url}" target="_blank" style="color:var(--accent);font-size:12px;">[رابط]</a>` : ''}</td>
-          <td>${j.salary_check || j.salary_text || ''}</td>
+          <td>${j.location_type || ''}</td>
           <td>${j.match_score ?? ''}</td>
           <td>${j.decision || ''}</td>
-          <td>${String(j.reason || '').slice(0, 180)}</td>
+          <td>${String(j.company_info || j.role_summary || '').slice(0, 180)}</td>
         </tr>`).join('')}
       </table>`;
 
